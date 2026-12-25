@@ -132,3 +132,82 @@ Example finite_cylinder_monoid_test :
 Proof.
   apply e0_after_e1.
 Qed.
+
+(* Does seeing three distinct transformations force the ends to be
+   disjoint? Witness each distinction at a point, without assuming
+   functional extensionality or decidable equality on C. *)
+Definition faithful_action {B C : Type} (cyl : Cylinder B C) : Prop :=
+  (exists c, e0 cyl c <> c) /\
+  (exists c, e1 cyl c <> c) /\
+  (exists c, e0 cyl c <> e1 cyl c).
+
+Theorem faithful_iff_one_separated_pair {B C : Type} (cyl : Cylinder B C) :
+  faithful_action cyl <-> exists b, left_end cyl b <> right_end cyl b.
+Proof.
+  split.
+  - intros [_ [_ [c H]]]. exists (unite cyl c). exact H.
+  - intros [b H]. split.
+    + exists (right_end cyl b). unfold e0. now rewrite unite_right.
+    + split.
+      * exists (left_end cyl b). unfold e1. rewrite unite_left.
+        intro Heq. apply H. symmetry. exact Heq.
+      * exists (left_end cyl b). unfold e0, e1. now rewrite unite_left.
+Qed.
+
+(* Vary only the right section. Any Boolean predicate on the base
+   can occur as the exact locus of agreement of the two sections. *)
+Definition cylinder_with_overlap {B : Type} (overlap : B -> bool)
+  : Cylinder B (bool * B).
+Proof.
+  refine {| left_end := fun b => (false, b);
+            right_end := fun b => (negb (overlap b), b);
+            unite := fun p => snd p |};
+    intro b; reflexivity.
+Defined.
+
+Theorem exact_overlap {B : Type} (overlap : B -> bool) (x y : B) :
+  left_end (cylinder_with_overlap overlap) x =
+  right_end (cylinder_with_overlap overlap) y <->
+  x = y /\ overlap x = true.
+Proof.
+  split.
+  - intro H. pose proof (overlap_forces_same_base _ _ _ H) as Heq.
+    subst y. split.
+    + reflexivity.
+    + simpl in H. destruct (overlap x); [reflexivity | discriminate].
+  - intros [Heq H]. subst y. simpl. now rewrite H.
+Qed.
+
+(* Probe the action at a single point above b to recover that bit. *)
+Theorem observe_overlap {B : Type} (overlap : B -> bool) (c : bool * B) :
+  e0 (cylinder_with_overlap overlap) c =
+  e1 (cylinder_with_overlap overlap) c <-> overlap (snd c) = true.
+Proof.
+  unfold e0, e1. split.
+  - intro H. apply exact_overlap in H. exact (proj2 H).
+  - intro H. apply exact_overlap. split; [reflexivity | exact H].
+Qed.
+
+Definition partial_overlap := cylinder_with_overlap (fun b : bool => b).
+
+Example both_actions_faithful :
+  faithful_action finite_product_cylinder /\ faithful_action partial_overlap.
+Proof.
+  split; apply faithful_iff_one_separated_pair; exists false; discriminate.
+Qed.
+
+Theorem faithfulness_does_not_force_disjointness :
+  ~ (forall cyl : Cylinder bool (bool * bool),
+       faithful_action cyl -> forall b, left_end cyl b <> right_end cyl b).
+Proof.
+  intro H. apply (H partial_overlap (proj2 both_actions_faithful) true).
+  reflexivity.
+Qed.
+
+Example same_probe_distinguishes_actions :
+  e0 finite_product_cylinder (false, true) <>
+  e1 finite_product_cylinder (false, true) /\
+  e0 partial_overlap (false, true) = e1 partial_overlap (false, true).
+Proof.
+  split; [discriminate | reflexivity].
+Qed.
